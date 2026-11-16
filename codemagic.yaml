@@ -1,0 +1,33 @@
+workflows:
+  smartpantry-ios-check:
+    name: SmartPantry iOS Build Check
+    instance_type: mac_mini_m2
+    environment:
+      xcode: "26.4"
+      node: "24.14.0"
+    scripts:
+      - name: Build the web app and prepare iOS
+        script: |
+          set -e
+          npm ci
+          npm run build
+          if [ -d ios ]; then
+            npx cap sync ios
+          else
+            npx cap add ios
+          fi
+
+      - name: Compile SmartPantry for iOS Simulator
+        script: |
+          set -e
+          if [ -d ios/App/App.xcworkspace ]; then
+            set -- -workspace ios/App/App.xcworkspace
+          else
+            set -- -project ios/App/App.xcodeproj
+          fi
+
+          xcodebuild build "$@" \
+            -scheme App \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
