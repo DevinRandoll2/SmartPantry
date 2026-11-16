@@ -1,0 +1,13 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Keep the user's iPhone app on the same origin as the OCR endpoint.
+# Do not add credentials to this configuration or to public/.
+
+[build.environment]
+  NODE_VERSION = "22"

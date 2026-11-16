@@ -1,0 +1,57 @@
+{
+  "name": "smartpantry-mobile",
+  "version": "2.3.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "cap:add:android": "npx cap add android",
+    "cap:add:ios": "npx cap add ios",
+    "cap:sync": "npm run build && npx cap sync",
+    "cap:open:android": "npx cap open android",
+    "cap:open:ios": "npx cap open ios",
+    "test:smartsafe": "node --test tests/smartscan-rules.test.mjs",
+    "test:photo-flow": "node --test tests/photo-batch-flow.test.mjs tests/cloud-allowance.test.mjs tests/review-auto-fill.test.mjs",
+    "test:cloud": "node --test tests/cloud-parser.test.mjs tests/vision-function.test.cjs tests/advanced-two-photo.test.mjs tests/product-name-safety.test.mjs",
+    "cloud:dev": "npx netlify-cli dev",
+    "cloud:deploy": "npx netlify-cli deploy --prod --build",
+    "test:fast": "node --test tests/fast-ocr-flow.test.mjs tests/fast-tesseract-limit.test.mjs",
+    "test:m17": "node --test tests/m17-inventory-safety.test.mjs tests/m17-onboarding.test.mjs",
+    "test:m18": "node --test tests/m18-household.test.mjs",
+    "test:reminders": "node --test tests/reminder-plan.test.mjs tests/reminder-delivery.test.mjs tests/push-api.test.mjs tests/push-worker.test.mjs tests/web-push-client.test.mjs",
+    "notifications:keys": "web-push generate-vapid-keys",
+    "test:final": "npm run test:all && npm run build",
+    "test:all": "node --test \"tests/*.test.*\"",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-smartpantry \"node --test tests/emulator/firestore-rules.mjs\""
+  },
+  "dependencies": {
+    "@capacitor/camera": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@google-cloud/vision": "^5.0.0",
+    "@netlify/functions": "^6.1.1",
+    "@tensorflow-models/mobilenet": "^2.1.1",
+    "@tensorflow/tfjs": "^4.22.0",
+    "firebase": "^12.19.0",
+    "firebase-admin": "^14.5.0",
+    "html5-qrcode": "^2.3.8",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "tesseract.js": "^6.0.1",
+    "web-push": "^4.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/cli": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "@vitejs/plugin-react": "^4.0.0",
+    "vite": "^4.4.0",
+    "@firebase/rules-unit-testing": "^5.0.0",
+    "firebase-tools": "^14.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
