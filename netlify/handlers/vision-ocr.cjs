@@ -38,13 +38,13 @@ function limitedByBestEffortWindow(key) {
 
 
 let authenticate = defaultAuthenticate;
-async function defaultAuthenticate(event) {
+async function defaultAuthenticate(event, services) {
   const raw = process.env.FIREBASE_ADMIN_CREDENTIALS_JSON;
   if (!raw) throw Object.assign(new Error('Cloud scanning needs one-time server setup by the app owner.'), {status:503});
   const token = (event.headers?.authorization || event.headers?.Authorization || '').match(/^Bearer ([^\s]+)$/)?.[1];
   if (!token || token.length > 8192) throw Object.assign(new Error('Sign in to use Google Vision.'), {status:401});
-  const {initializeApp, cert, getApps} = require('firebase-admin/app');
-  const {getAuth} = require('firebase-admin/auth');
+  const {initializeApp, cert, getApps} = services.firebaseApp;
+  const {getAuth} = services.firebaseAuth;
   let app;
   try {
     app = getApps().find(a => a.name === 'smartpantry-ocr') ||
@@ -65,7 +65,7 @@ function getCredentials() {
   return credentials;
 }
 
-exports.handler = async function handler(event) {
+exports.handler = async function handler(event, services) {
   // Emergency cloud OCR off switch: set GOOGLE_VISION_ENABLED=false as a Netlify
   // Functions environment variable and redeploy. Tesseract still runs client-side.
   if (String(process.env.GOOGLE_VISION_ENABLED || '').trim().toLowerCase() === 'false') {
@@ -81,7 +81,7 @@ exports.handler = async function handler(event) {
     return response(413, {error:'Image is too large. Retake it or use a smaller image.'});
   }
   let uid;
-  try { uid = await authenticate(event); }
+  try { uid = await authenticate(event, services); }
   catch (error) { return response(error.status || 401, {error:error.message || 'Sign in to use Google Vision.'}); }
   if (!uid) return response(401, {error:'Sign in to use Google Vision.'});
   if (limitedByBestEffortWindow(uid)) {
@@ -120,8 +120,7 @@ exports.handler = async function handler(event) {
   }
 
   try {
-    const vision = require('@google-cloud/vision');
-    const client = new vision.ImageAnnotatorClient({credentials, projectId:credentials.project_id});
+    const client = new services.vision.ImageAnnotatorClient({credentials, projectId:credentials.project_id});
     const [result] = await client.batchAnnotateImages({
       requests:[{
         image:{content:buffer},

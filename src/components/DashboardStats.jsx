@@ -8,7 +8,7 @@ function normalizeCategory(value='Other') {
   return clean || 'Other';
 }
 
-export default function DashboardStats({ items }) {
+export default function DashboardStats({ items, onQuickAdd }) {
   const counts = {fresh: 0, soon: 0, expired: 0};
   const categoryMap=new Map();
   const locations=new Set();
@@ -65,6 +65,18 @@ export default function DashboardStats({ items }) {
           <div><span className="eyebrow">Pantry overview</span><h3>By category</h3></div>
           <div className="overview-storage"><strong>{locations.size}</strong><span>storage areas</span></div>
         </div>
+
+      {onQuickAdd && (
+  <button
+    type="button"
+    className="overview-scan-fab"
+    onClick={onQuickAdd}
+    aria-label="Scan a new grocery item"
+    title="Scan a new grocery item"
+  >
+    +
+  </button>
+)}
         <div className="overview-content">
           <div className="category-donut" style={{'--category-gradient':`conic-gradient(${gradientStops})`}} aria-label={`${items.length} active pantry items`}>
             <div><strong>{items.length}</strong><span>Items</span></div>
@@ -73,7 +85,7 @@ export default function DashboardStats({ items }) {
             {categories.length ? categories.slice(0,6).map(([name,count],index)=><div key={name} className="legend-row">
               <span className="legend-dot" style={{background:CATEGORY_COLORS[index % CATEGORY_COLORS.length]}} aria-hidden="true" />
               <span className="legend-name">{name}</span><strong>{count}</strong>
-            </div>) : <div className="overview-empty">Scan your first grocery to build your pantry overview.</div>}
+            </div>) : <div className="overview-empty">Scan your first grocery to build your Pantry overview.</div>}
           </div>
         </div>
       </div>

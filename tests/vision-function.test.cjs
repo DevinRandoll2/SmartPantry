@@ -1,6 +1,6 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const mod = require('../netlify/functions/vision-ocr.js');
+const mod = require('../netlify/handlers/vision-ocr.cjs');
 const {handler} = mod;
 const asUser = uid => mod.__setAuthenticator(async () => uid);
 const JSON_HEADERS = {'content-type':'application/json'};
@@ -27,27 +27,22 @@ test('Vision endpoint gracefully handles missing private credentials', async () 
 });
 
 test('Vision endpoint sends image bytes to the Vision client and returns OCR text', async () => {
-  const Module = require('node:module');
-  const originalRequire = Module.prototype.require;
   const oldCreds = process.env.GOOGLE_CLOUD_CREDENTIALS_JSON;
   process.env.GOOGLE_CLOUD_CREDENTIALS_JSON = JSON.stringify({
     type:'service_account',client_email:'sample@example.test',private_key:'sample-key',project_id:'demo-only'
   });
   let received;
   asUser('test-user');
-  Module.prototype.require = function(name) {
-    if (name === '@google-cloud/vision') return {
-      ImageAnnotatorClient: class {
-        async batchAnnotateImages(request) {
-          received = request;
-          return [{responses:[{
-            textAnnotations:[{description:'Fancy Mild Cheddar\nDISCARD: 10/29/26'}],
-            labelAnnotations:[{description:'Cheese',score:0.96}]
-          }]}];
-        }
+  const vision = {
+    ImageAnnotatorClient: class {
+      async batchAnnotateImages(request) {
+        received = request;
+        return [{responses:[{
+          textAnnotations:[{description:'Fancy Mild Cheddar\nDISCARD: 10/29/26'}],
+          labelAnnotations:[{description:'Cheese',score:0.96}]
+        }]}];
       }
-    };
-    return originalRequire.apply(this, arguments);
+    }
   };
   try {
     const fakeJpeg = Buffer.alloc(128, 30);
@@ -57,14 +52,13 @@ test('Vision endpoint sends image bytes to the Vision client and returns OCR tex
       httpMethod:'POST',
       headers:{'content-type':'application/json'},
       body: JSON.stringify({contentType:'image/jpeg',base64:fakeJpeg.toString('base64')})
-    });
+    }, {vision});
     assert.equal(res.statusCode, 200);
     assert.match(JSON.parse(res.body).text,/Mild Cheddar/);
     assert.equal(received.requests[0].features[0].type,'TEXT_DETECTION');
     assert.equal(received.requests[0].features.length,1, 'only TEXT_DETECTION is billed; labels are unused');
   } finally {
     mod.__setAuthenticator(null);
-    Module.prototype.require = originalRequire;
     if (oldCreds === undefined) delete process.env.GOOGLE_CLOUD_CREDENTIALS_JSON;
     else process.env.GOOGLE_CLOUD_CREDENTIALS_JSON = oldCreds;
   }

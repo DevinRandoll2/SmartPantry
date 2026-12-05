@@ -1736,3 +1736,30 @@ body {
   .category-donut strong { font-size: 18px; }
   .legend-row { font-size: 10px; }
 }
+/* Pantry Overview Quick Scan Button */
+.pantry-overview-card {
+  position: relative;
+}
+
+.overview-scan-fab {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 50%;
+  background: #5E7A4A;
+  color: white;
+  font-size: 30px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 5px 14px rgba(94, 122, 74, 0.3);
+}
+
+.overview-scan-fab:active {
+  transform: scale(0.95);
+}

@@ -210,8 +210,7 @@ export default function App() {
         {activeView==='home' && <section className="mobile-screen home-screen">
           {cloudUser && cloudStatus === 'loading' && <div className="attention-banner" role="status">Loading your private Firestore inventory…</div>}
           {cloudUser && cloudStatus === 'error' && <div className="attention-banner" role="alert">Cloud inventory unavailable. Your guest inventory remains saved on this device. Sign out to view it.</div>}
-          <DashboardStats items={activeInventory} />
-          <button type="button" className={`home-alert-summary ${attentionItems.length?'has-alerts':'clear'}`} onClick={()=>setActiveView('alerts')}>
+<DashboardStats items={activeInventory} onQuickAdd={openSmartScan} />          <button type="button" className={`home-alert-summary ${attentionItems.length?'has-alerts':'clear'}`} onClick={()=>setActiveView('alerts')}>
             <span className="home-alert-icon" aria-hidden="true">🔔</span>
             <span><strong>{attentionItems.length ? `${attentionItems.length} ${attentionItems.length===1?'item needs':'items need'} attention` : 'No expiration alerts right now'}</strong>
               <small>{attentionItems.length ? attentionItems.slice(0,3).map(x=>x.product).join(', ') : 'SmartPantry will warn you 4 days, 1 day, and on the saved date.'}</small></span>
