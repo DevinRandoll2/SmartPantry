@@ -115,7 +115,27 @@ export async function disableWebReminders() {
   } catch { /* Future deliveries are already disabled. */ }
 }
 export async function testWebReminder(setup) {
-  if (!setup?.enabled || !setup.subscription) throw new Error('Enable reminders on this device first.');
-  await api('test',{endpoint:setup.subscription.endpoint},setup.uid);
-  return 'Test sent. Check your phone or browser notifications. If it is quiet, check Focus / Do Not Disturb and notification settings.';
+  if (!setup?.enabled || !setup.subscription) {
+    throw new Error('Enable reminders on this device first.');
+  }
+
+  const response = await api(
+    'test',
+    { endpoint: setup.subscription.endpoint },
+    setup.uid
+  );
+
+  const count = Number(response.activeCount);
+
+  if (count === 0) {
+    return 'Test sent! Your pantry is empty. Scan or add a grocery to start receiving expiration reminders.';
+  }
+
+  if (Number.isFinite(count) && count > 0) {
+    return `Test sent! You have ${count} active ${
+      count === 1 ? 'grocery' : 'groceries'
+    } saved. SmartPantry will remind you when an item needs attention.`;
+  }
+
+  return 'Test sent! Check your phone notifications.';
 }

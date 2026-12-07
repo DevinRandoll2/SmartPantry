@@ -9,7 +9,7 @@ function request(body,token='valid') {return new Request('https://app.test/.netl
 function fixture() {
   const log=[], service={publicKey:'PUBLIC',auth:{verifyIdToken:async token=>{if(token!=='valid')throw Error();return{uid:'owner'};}},
     repo:{register:async(...args)=>log.push(['register',...args]),getDevice:async()=>({uid:'owner',subscription:sub,timeZone:'UTC'}),
-      remove:async(id,uid)=>log.push(['remove',uid]),claimTest:async()=>true},send:async(...args)=>log.push(['send',...args])};
+      remove:async(id,uid)=>log.push(['remove',uid]),items:async()=>[],claimTest:async()=>true},send:async(...args)=>log.push(['send',...args])};
   return {service,log,handle:createPushHandler(()=>service)};
 }
 test('requests require a verified Firebase token',async()=>{
@@ -32,12 +32,34 @@ test('one account cannot send a test to another account device',async()=>{
   const f=fixture();f.service.repo.getDevice=async()=>({uid:'other',subscription:sub});
   assert.equal((await f.handle(request({action:'test',endpoint:sub.endpoint}))).status,404);assert.equal(f.log.length,0);
 });
-test('test payload is fixed and requests are throttled',async()=>{
-  const f=fixture();assert.equal((await f.handle(request({action:'test',endpoint:sub.endpoint,body:'untrusted message'}))).status,200);
-  assert.match(f.log[0][2].body,/Example: Your bread expires in 4 days/);
-  f.service.repo.claimTest=async()=>false;assert.equal((await f.handle(request({action:'test',endpoint:sub.endpoint}))).status,429);
+test('test notification ignores caller text and requests are throttled', async () => {  const f=fixture();assert.equal((await f.handle(request({action:'test',endpoint:sub.endpoint,body:'untrusted message'}))).status,200);
+assert.match(f.log[0][2].body,/pantry is empty/i);
+assert.doesNotMatch(f.log[0][2].body,/bread expires/i);  f.service.repo.claimTest=async()=>false;assert.equal((await f.handle(request({action:'test',endpoint:sub.endpoint}))).status,429);
 });
 test('configuration never returns private credentials',async()=>{
   const f=fixture();assert.deepEqual(await (await f.handle(new Request('https://app.test'))).json(),{configured:true,publicKey:'PUBLIC'});
   const missing=createPushHandler(()=>null);assert.deepEqual(await(await missing(new Request('https://app.test'))).json(),{configured:false,publicKey:null});
+});
+test('test notification uses active inventory', async () => {
+  const f = fixture();
+
+  f.service.repo.items = async () => [
+    { product: 'Milk', quantity: 1, used: false },
+    { product: 'Bread', quantity: 1, used: true }
+  ];
+
+  const response = await f.handle(
+    request({
+      action: 'test',
+      endpoint: sub.endpoint
+    })
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).activeCount, 1);
+  assert.match(f.log[0][2].body, /1 active grocery/);
+  assert.doesNotMatch(
+    f.log[0][2].body,
+    /bread expires/i
+  );
 });
