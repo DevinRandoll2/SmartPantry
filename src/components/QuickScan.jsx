@@ -3,7 +3,7 @@ import {scanPhotoBatch} from '../services/photoBatchScan';
 import {getUseGuidance} from '../services/smartScan';
 import {makePhotoPreview} from '../utils/photoCompression';
 import {isNativeApp} from '../services/reminders';
-import {getCloudPhotoAllowance, CLOUD_PHOTOS_PER_MONTH, isCloudScanEnabled, setCloudScanEnabled} from '../services/cloudUsage';
+import {setCloudScanEnabled} from '../services/cloudUsage';
 
 const BLANK = {product:'',date:'',dateLabel:'Not specified',location:'Pantry',category:'Other',quantity:1,barcode:''};
 
@@ -22,8 +22,6 @@ export default function QuickScan({onAdd,onCancel,onAdvanced}) {
   const [scanSeconds,setScanSeconds]=useState(null);
   const [editing,setEditing]=useState(false);
   const [dateApproved,setDateApproved]=useState(false);
-  const [cloudAllowance,setCloudAllowance]=useState(()=>getCloudPhotoAllowance());
-  const [cloudEnabled,setCloudEnabled]=useState(()=>isCloudScanEnabled());
 
   function clearScan() {
     ++runRef.current;
@@ -74,10 +72,11 @@ export default function QuickScan({onAdd,onCancel,onAdvanced}) {
     }
   }
   async function scanPhotos() {
-    if (!photos.length || working) return;
+    if (!photos[0] || working) return;
+    setCloudScanEnabled(true);
     const run=++runRef.current;
     const startedAt=performance.now();
-    setWorking(true);setResult(null);setEditing(false);setError('');setDateApproved(false);setScanSeconds(null);
+    setWorking(true);setResult(null);setEditing(false);setError('');setDateApproved(false);setScanSeconds(null);setProgress('Preparing photos for scanning…');
     try {
       const next=await scanPhotoBatch(photos.map(item=>item.file),text=>{
         if(run===runRef.current)setProgress(text);
@@ -85,13 +84,13 @@ export default function QuickScan({onAdd,onCancel,onAdvanced}) {
       if (run!==runRef.current) return;
       setResult(next);
       setScanSeconds(((performance.now()-startedAt)/1000).toFixed(1));
-      setCloudAllowance(getCloudPhotoAllowance());
-      setFields({product:next.product,date:next.date,dateLabel:next.dateLabel,
-        location:next.location,category:next.category,quantity:1,barcode:next.barcode});
+      setFields({product:next.product||'',date:next.date||'',dateLabel:next.dateLabel||'Not specified',
+        location:next.location||'Pantry',category:next.category||'Other',quantity:1,barcode:next.barcode||''});
       setProgress('Scan complete — review the suggested details.');
     } catch(err) {if(run===runRef.current)setError(`Couldn't scan photos: ${err.message}`);}
-    finally {setCloudAllowance(getCloudPhotoAllowance());if(run===runRef.current)setWorking(false);}
-  }
+finally {
+  if (run === runRef.current) setWorking(false);
+}  }
   function save() {
     if (!fields.product.trim() || !fields.date) {
       setError('A product name and verified printed date are needed. Try retaking a photo or correct the details.');return;
@@ -106,8 +105,12 @@ export default function QuickScan({onAdd,onCancel,onAdvanced}) {
   const guidance=getUseGuidance(fields);
   const setField=(key,value)=>{setFields(current=>({...current,[key]:value}));setError('');};
   const canSave=Boolean(fields.product.trim() && fields.date && !working && !(result?.dateNeedsReview && fields.date===result.date && !dateApproved));
-  return <section className="quick-card" aria-label="Smart Scan grocery item">
-    <div className="quick-top"><div><span className="eyebrow">SMART CAMERA SCAN · ONE OR TWO PHOTOS</span>
+  return (
+    <section
+      className={`quick-card ${working ? 'is-scanning' : ''}`}
+      aria-label="Smart Scan grocery item"
+    >
+      <div className="quick-top"><div><span className="eyebrow">SMART CAMERA SCAN · ONE OR TWO PHOTOS</span>
       <h2>Snap both sides. Then scan.</h2>
       <p>Take the front label and, if needed, the back with the printed date. SmartPantry waits until you tap Scan, then fills in the details.</p></div>
       <button type="button" className="close-button" aria-label="Close" onClick={onCancel}>×</button></div>
@@ -133,16 +136,19 @@ export default function QuickScan({onAdd,onCancel,onAdvanced}) {
     <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={galleryInputChanged}/>
     <p className="scan-tip">No typing required to capture photos. If you choose multiple saved photos, the first is treated as the front and second as the back. Verify the results before saving.</p>
     <div className="scan-batch-actions">
-      <button className="primary-button big-scan" type="button" disabled={!photos[0]||working} onClick={scanPhotos}>
-        {working?'Scanning photos…':`${cloudEnabled?'☁':'📱'} Scan ${photos.length} ${photos.length===1?'photo':'photos'} ${cloudEnabled?'with Google Vision':'locally'}`}
-      </button>
-      <span>{photos.length}/2 photos added · {cloudEnabled?'Google Vision first, Tesseract backup':'Tesseract only'}</span>
-    </div>
-    <div className="cloud-allowance" role="note">
-      <label className="cloud-choice"><input type="checkbox" checked={cloudEnabled} disabled={working} onChange={e=>{const enabled=e.target.checked;if(setCloudScanEnabled(enabled))setCloudEnabled(enabled);}}/> <strong>Use Google Vision first</strong> <span>{cloudEnabled?'ON':'OFF — Tesseract only on this device'}</span></label>
-      <div><strong>☁ Cloud photo allowance:</strong> {cloudAllowance.remaining} of {CLOUD_PHOTOS_PER_MONTH} photo requests remaining this month on this browser.</div>
-      <small>Turn off Google Vision when you don't need it. This is an on-device preference/guard, not a Google-wide quota or a guarantee against charges from other users.</small>
-    </div>
+  <button
+    className="primary-button big-scan"
+    type="button"
+    disabled={!photos[0] || working}
+    onClick={scanPhotos}
+  >
+    {working ? 'Scanning...' : 'Scan'}
+  </button>
+
+  <span aria-live="polite">
+    {photos.filter(Boolean).length}/2 photos added
+  </span>
+</div>
     {working && <div className="quick-progress" role="status"><span className="spinner"/> {progress || 'Scanning the selected photos…'} This can take longer on the first scan.</div>}
     {error && <div className="quick-alert" role="alert">{error}</div>}
     {result && <div className="quick-results batch-results">
@@ -183,5 +189,6 @@ export default function QuickScan({onAdd,onCancel,onAdvanced}) {
       </div>
     </div>}
     <div className="advanced-link"><button type="button" onClick={onAdvanced}>Advanced: manual barcode, date crop and correction tools →</button></div>
-  </section>;
+    </section>
+  );
 }

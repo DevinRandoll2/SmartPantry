@@ -23,13 +23,26 @@ export default function PantryRow({item,onEdit,onUsed,onFinish,onDelete,busy}) {
   const statusClass=archived?'archived':status.className;
   return <article className={`pantry-row ${statusClass}`}>
     <div className="pantry-row-main">
-      <div className="pantry-row-thumb" aria-hidden="true">{itemEmoji(item)}</div>
-      <div className="pantry-row-copy">
+<div className="pantry-row-thumb" aria-hidden="true">
+  {typeof item.image === 'string' && item.image
+    ? (
+      <img
+        src={item.image}
+        alt=""
+        loading="lazy"
+      />
+    )
+    : itemEmoji(item)}
+</div>      <div className="pantry-row-copy">
         <div className="pantry-row-title-line">
           <h3>{item.product}</h3>
           <span className={`row-status ${statusClass}`}>{label}</span>
         </div>
-        <div className="pantry-row-date"><span aria-hidden="true">▣</span>{item.dateLabel || 'Expiration'} · {formatDate(item.date)}</div>
+        <div className="pantry-row-date"><span aria-hidden="true">▣</span>{item.dateLabel || 'Expiration'} · {formatDate(item.date)}{!archived && Number.isInteger(status.days) && status.days >= 0 && (
+  <span className="pantry-days-left">
+    {status.days === 0 ? 'Date today' : `${status.days}d left`}
+  </span>
+)}</div>
         <div className="pantry-row-meta"><span>{item.category || 'Other'}</span><span>•</span><span>{item.location || 'Pantry'}</span></div>
       </div>
       <div className="pantry-row-qty" aria-label={`Quantity ${item.quantity || 1}`}><strong>{item.quantity || 1}</strong><small>qty</small></div>
