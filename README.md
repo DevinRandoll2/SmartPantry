@@ -1,178 +1,404 @@
-# SmartPantry — App Guide
+# SmartPantry
 
-One guide for Google Vision OCR, the database, scans/photos, household sharing, and phone reminders.
+**Fall 2026 Capstone Project | University at Albany | Version 2.3.0**
 
-If your existing setup already works, keep its Netlify and Firebase settings. For local testing, copy your existing `.env.local` into this `SmartPantry` folder. Publish the included `firestore.rules` if you have not updated the rules for household activity yet.
+SmartPantry is a mobile-first grocery management application that helps users organize food, track printed expiration and best-by dates, coordinate household grocery usage, and reduce avoidable food waste. It combines cloud-based optical character recognition (OCR), real-time inventory synchronization, shopping lists, and expiration reminders in an installable progressive web app (PWA).
 
-## 1. Google Vision OCR
+- **Live application:** [Launch SmartPantry](https://tourmaline-alpaca-d4b8ec.netlify.app/)
+- **Source code:** [SmartPantry on GitHub](https://github.com/DevinRandoll2/SmartPantry)
+- **Project status:** Final presentation build; 214 automated tests passed and the production build and deployment succeeded on December 7, 2026.
 
-Google Vision reads text on food packaging. SmartPantry uses that text to suggest the product name, printed date, category, and storage location.
+The hosted application is the recommended way for teammates, instructors, and evaluators to try SmartPantry. No local development tools or private cloud credentials are required to use it. The GitHub repository is private; access to the source code requires an invitation from the repository owner.
 
-### Set up Google Vision
+## Table of contents
 
-1. Open your project in [Google Cloud Console](https://console.cloud.google.com/), link an active billing account, and enable **Cloud Vision API**.
-2. Create a service account for OCR and download its JSON key.
-3. In your existing Netlify project's environment variables, set `GOOGLE_CLOUD_CREDENTIALS_JSON` to the complete JSON key contents. Make it available to Functions and local development if you test locally.
-4. Keep that key out of the app folder, source code, and all `VITE_` variables. Firebase's public web configuration belongs in the separate variables in section 2.
+1. [Core features](#1-core-features)
+2. [Quick start for users and evaluators](#2-quick-start-for-users-and-evaluators)
+3. [Smart Scan and OCR](#3-smart-scan-and-ocr)
+4. [Accounts, inventory and household sharing](#4-accounts-inventory-and-household-sharing)
+5. [Expiration reminders](#5-expiration-reminders)
+6. [Technology and architecture](#6-technology-and-architecture)
+7. [Local development and cloud setup](#7-local-development-and-cloud-setup)
+8. [Testing and validation](#8-testing-and-validation)
+9. [Repository structure](#9-repository-structure)
+10. [Security, limitations and troubleshooting](#10-security-limitations-and-troubleshooting)
+11. [Final presentation guide](#11-final-presentation-guide)
 
-### Open the app locally
+## 1. Core features
 
-Extract the ZIP and open the inner **SmartPantry** folder containing `package.json`. With Node.js 22 or newer and npm installed, run these commands in the VS Code terminal:
+| Feature | Description |
+| --- | --- |
+| Home dashboard | At-a-glance inventory totals, fresh and expiring items, expired items, categories and storage areas. |
+| Pantry Insights | Summarizes inventory and expiration information to help users prioritize groceries. |
+| Smart Scan | Uses Google Cloud Vision OCR to read grocery packaging and suggest editable product details. |
+| Two-photo scanning | Combines a front-label photo and a date-side photo to identify the grocery and its printed date. |
+| Offline-oriented OCR fallback | Tesseract attempts local text recognition if cloud OCR is unavailable or does not provide needed text. Initial model downloads may require internet access. |
+| Inventory management | Add, edit, use, finish and delete groceries; track name, date, printed date label, category, storage and quantity. |
+| Categories and storage | Organize groceries by food category and pantry, refrigerator, freezer or counter storage. |
+| Firebase Authentication and Firestore | Sign in and synchronize grocery details across devices using the same account. Guest mode stores data in the current browser. |
+| Household activity | Record inventory changes with editable device display names and view recent household activity. |
+| Shopping List | Add and complete shopping entries, track progress and synchronize the list across devices using the same signed-in account. Guest lists remain local. |
+| Expiration reminders | Opt-in web push reminders at four days before, one day before and on the saved date. |
+| Mobile-first interface | Seven navigation destinations: Home, Item List, Categories, Alerts, Profile, Shop and Scan; light/dark themes and guided onboarding. |
+| Installable PWA | Open in a supported browser or add the app to a phone's Home Screen. No native app-store installation is required for the hosted version. |
+
+## 2. Quick start for users and evaluators
+
+1. Open [the live SmartPantry app](https://tourmaline-alpaca-d4b8ec.netlify.app/).
+2. Open **Profile** and create an account or sign in. Wait for the cloud-connected status before saving groceries intended for synchronization.
+3. Open **Scan**, leave **Use Google Vision first** enabled, and take a clear picture of a product's front label. Add a second photo of the printed date when needed.
+4. Start scanning. Verify the suggested fields against the actual package, correct anything inaccurate, and confirm the date if prompted.
+5. Select **Confirm & Save to Inventory**. Review the grocery in the Item List, dashboard and Categories.
+6. Open **Shop** to manage shopping entries, or **Alerts** to configure reminders.
+
+### Install on a phone
+
+**iPhone (iOS 16.4 or later for Home Screen web push):** Open the live site in Safari, select Share → Add to Home Screen, and add the app. Launch it from its Home Screen icon, sign in and enable reminders in Alerts.
+
+**Android:** Open the live site in Chrome or a compatible browser. Use the browser menu's Install app or Add to Home screen option when available. Open the installed app and sign in.
+
+**Desktop:** Open the live site in a supported browser. Installation is optional. Notification availability depends on browser and operating-system support.
+
+Independent accounts have independent inventories. For a shared classroom demonstration, trusted team members may use one dedicated demo account; do not publish its password in GitHub, this README or presentation materials.
+
+## 3. Smart Scan and OCR
+
+Google Cloud Vision reads text from grocery packaging. SmartPantry's parsing logic uses the detected text to suggest six review fields: product name, printed date, date label, category, storage location and quantity (defaulting to one package when appropriate).
+
+### Recommended scanning workflow
+
+1. Photograph the front label with the product name clearly visible.
+2. Photograph the printed Best By, Best Before, Use By, Sell By or Expiration date. Both photos must be from the same grocery.
+3. Retake or replace blurry or reflective images before scanning.
+4. Tap the scan button. Selecting photos alone does not start the main scanner.
+5. Expand the recognized OCR text to see the engine used for each photo and the text it returned.
+6. Review all suggested values and save only after confirming them against the package.
+
+The cloud-first scanner uses an authenticated Netlify function. Google Vision requests have a **45-second client-side timeout** (increased from 25 seconds in the final OCR update). This is a maximum client wait for the request, not a guaranteed scanning time or server execution limit. Tesseract can be used as a fallback when cloud recognition fails or needed text is missing. The app can also use local-only OCR. Manual barcode lookup, date cropping and manual corrections are available under the advanced scan tools.
+
+Google Vision requires a signed-in Firebase user, active internet access and a configured backend. Signed-out users use the local fallback. The browser photo allowance is 100 cloud-image attempts per month on that device; server-side user rate limiting also applies. A two-photo scan can use two cloud-image attempts. These safeguards are not a project-wide spending cap.
+
+### Recognition accuracy and date handling
+
+OCR results are suggestions, not authoritative food-safety decisions. Unreadable or conflicting dates require review; the app should not invent a date from an unrelated manufacturing stamp or batch code. Dates printed without a year may require confirmation. Preserve the package's original date-label meaning: a best-by or sell-by date is not necessarily a safety expiration date.
+
+### Photos and privacy
+
+Selected images are sent to Google Vision for cloud OCR. Firestore stores sanitized grocery details, not package photos or raw OCR text. Guest photo previews are browser-local; signed-in photo previews may be session-local and may disappear after a reload. Other devices can show product illustrations instead of the original photo. Shared cloud photo storage is not part of this version.
+
+Practice photos are available in `demo_photos/`, including `bread_clear_date_original.png` and `knoppers_original_date_side.jpg`.
+
+## 4. Accounts, inventory and household sharing
+
+Firebase Authentication manages user accounts. Cloud Firestore stores signed-in inventory, household activity and shopping-list data. Guests can use local storage and, after signing in, import missing local groceries or shopping entries through the available import controls.
+
+| Data | Firestore location |
+| --- | --- |
+| Grocery records | `users/{uid}/items/{itemId}` |
+| Household activity | `users/{uid}/activity/{eventId}` |
+| Shopping entries | `users/{uid}/shopping/{entryId}` |
+
+### Shared household and shopping workflow
+
+- Create one dedicated SmartPantry account for a trusted household or demo group. Each participating device signs into that same account.
+- In the household pantry controls, assign a different device display name to each participant. Wait for live synchronization.
+- Adding or editing grocery records updates the shared inventory. **Use 1** consumes one saved package/unit; **Mark all used** finishes the remaining units. The recent household activity feed displays recorded changes and device names.
+- In **Shop**, add shopping entries, mark entries complete and manage the list. The signed-in shopping list synchronizes within the same account; guest shopping lists remain device-local unless imported.
+
+For example, save milk with quantity 3. When one household member selects Use 1, other connected devices should see quantity 2. When the final unit is used, the grocery leaves the active inventory and the activity feed records the change.
+
+Separate accounts have separate inventories and shopping lists. Household invitations and per-member permissions are not implemented. Device names are editable labels, not separate authenticated identities. All people using the shared account have the same access to its pantry, and usage must be recorded manually.
+
+## 5. Expiration reminders
+
+The hosted PWA uses server-side scheduled checks and Web Push to notify opted-in devices using the current signed-in inventory. Users do not need to keep the app or development computer open.
+
+| Reminder milestone | Timing |
+| --- | --- |
+| Upcoming | Four calendar days before the saved date |
+| Due tomorrow | One calendar day before the saved date |
+| Due today | On the saved date |
+
+The server checks hourly and normally sends eligible reminders during the first check at or after 9 AM in the registered device's local time zone. Multiple due groceries can be grouped into one notification. Finished, deleted or ineligible groceries are excluded. One successful scheduled reminder per device per calendar day prevents repeated delivery.
+
+### Enable and test on a phone
+
+1. Open the hosted app. On iPhone, launch it from the installed Home Screen icon.
+2. Sign in and open **Alerts**.
+3. Select **Enable reminders** and grant notification permission.
+4. Check the device readiness indicators, then select **Send test notification**.
+5. Repeat separately on each phone that should receive reminders.
+
+The test notification now reflects the actual number of active grocery records in the signed-in pantry instead of a hardcoded example. For the hosted web app, example test messages include:
+
+- **One active grocery:** “Test successful! You have 1 active grocery saved. SmartPantry will remind you when an item needs attention.”
+- **Empty pantry:** “Your pantry is empty right now! 🛒 Scan or add a grocery to start tracking expiration dates.”
+
+The test button sends an immediate delivery check; it is not a scheduled expiration reminder. An empty pantry does not trigger unsolicited daily expiration notifications. Scheduled messages preserve the printed date-label meaning, such as a grocery reaching its best-by date.
+
+### Verify automatic delivery
+
+Add a test grocery with quantity 1 and a date four calendar days ahead. Enable notifications, then observe the next eligible hourly check after 9 AM local time. The project owner may also use the scheduled function's Run now control in Netlify if available. If a reminder was already sent to that device today, the daily deduplication rule applies. A delivered notification cannot be recalled if the item is subsequently finished or edited.
+
+Turn off reminders from Alerts to stop delivery on that device. Signing out disconnects the device's account reminders. Delivery can be affected by network access, Focus/Do Not Disturb, operating-system permissions and service quotas. Time-zone information refreshes when the app is reopened.
+
+Native Capacitor builds retain local reminder logic, but the hosted PWA is the demonstrated deployment. Native app-store distribution and native device validation are outside the verified scope of this release.
+
+## 6. Technology and architecture
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, JavaScript, CSS, Vite |
+| Mobile delivery | Progressive Web App, service worker, web manifest; Capacitor configuration for native build workflows |
+| Cloud OCR | Google Cloud Vision API via a Netlify function |
+| Local OCR fallback | Tesseract.js |
+| Authentication | Firebase Authentication |
+| Database | Cloud Firestore and owner-restricted Firestore security rules |
+| Backend | Netlify Functions, shared JavaScript reminder logic |
+| Push notifications | Web Push, VAPID keys, service worker and scheduled Netlify function |
+| Testing | Node.js test runner and Vite production build |
+| Version control | Git and GitHub |
+
+```mermaid
+flowchart TD
+    A[SmartPantry PWA] --> B[Firebase Authentication]
+    A --> C[Cloud Firestore]
+    A --> D[Netlify vision-ocr function]
+    D --> E[Google Cloud Vision API]
+    E --> D
+    D --> A
+    A --> F[Tesseract local fallback]
+    A --> G[Netlify push-reminders function]
+    G --> C
+    H[Netlify expiration-reminders scheduled function] --> C
+    H --> I[Web Push service]
+    G --> I
+    I --> J[Device service worker and notification]
+```
+
+The OCR function verifies a Firebase ID token before using server-side Google credentials. The frontend parses returned text and lets the user review values before saving. Firestore rules restrict browser access to authenticated account data, while server-side notification functions manage private subscription records and scheduled delivery.
+
+## 7. Local development and cloud setup
+
+### Prerequisites
+
+- Git, Node.js 22 or newer, and npm.
+- Access to the private GitHub repository.
+- For cloud development or deployment, authorized access to the appropriate Firebase, Google Cloud and Netlify projects (project maintainers only).
+
+### Clone and start the frontend
+
+```bash
+git clone https://github.com/DevinRandoll2/SmartPantry.git
+cd SmartPantry
+npm ci
+npm run dev
+```
+
+Open the localhost URL shown in the terminal. This starts the Vite frontend only. Local-only functionality can be tested here; cloud features require their appropriate configuration. `npm run dev` does not serve the Netlify OCR function.
+
+For local Firebase configuration, create `.env.local` from the included `.env.example` and fill in the public Firebase web-app values. On Windows PowerShell:
 
 ```powershell
-npm install
+Copy-Item .env.example .env.local
+```
+
+Do not overwrite a working `.env.local`. Keep service-account credentials and other private keys out of client-facing variables and tracked files.
+
+### Run the cloud-enabled development environment (maintainers)
+
+Use an authorized Netlify account and link the intended development project. Do not link or deploy to the existing production project unless authorized by the project owner.
+
+```bash
 npx netlify-cli login
 npx netlify-cli link
 npm run cloud:dev
 ```
 
-Choose your existing SmartPantry Netlify project when linking. Open the address printed in the terminal, usually `http://localhost:8888`.
+Open the URL shown in the terminal (commonly `http://localhost:8888`). Stop a competing development server first with Ctrl+C. Functions and local development must have access to the required server environment variables. The hosted app remains the easiest evaluation route.
 
-`npm run dev` opens only the frontend; it does not serve the Google Vision function. Use `npm run cloud:dev` for cloud scanning. Stop another running dev server with **Ctrl+C** first.
+### Google Cloud Vision setup (maintainers)
 
-### Update the hosted app
+1. In Google Cloud Console, select the intended project, ensure billing is active and enable Cloud Vision API.
+2. Configure a dedicated service account authorized to use the OCR API and store its JSON credentials securely.
+3. Set `GOOGLE_CLOUD_CREDENTIALS_JSON` in Netlify's environment variables for the Functions runtime. Enable the corresponding development scope only if needed.
+4. Configure Firebase Admin credentials so the OCR function can verify signed-in users.
+5. Set appropriate Google Cloud quotas and billing alerts. Budget alerts alone do not stop spending.
 
-After configuring Google Vision and Firebase, run this from the linked project folder:
+### Firebase setup (maintainers)
 
-```powershell
+1. Select the intended Firebase project and enable Email/Password authentication.
+2. Add the hosted application domain to Authentication's authorized domains, and add localhost if needed for local development.
+3. Create a Cloud Firestore database if needed.
+4. Register or select a Firebase web app and configure the public web values below in Netlify's build environment and, for local development, `.env.local`.
+5. Publish the latest `firestore.rules` to the intended Firebase project. These include the grocery, household activity and shopping-list rules. Confirm the project before publishing.
+6. Create or configure the Firebase Admin service-account credential for the same Firebase project and store it securely in the Functions environment.
+
+| Public web configuration variable | Purpose |
+| --- | --- |
+| `VITE_FIREBASE_API_KEY` | Firebase web API key |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Authentication domain |
+| `VITE_FIREBASE_PROJECT_ID` | Firebase project identifier |
+| `VITE_FIREBASE_APP_ID` | Firebase web application identifier |
+
+Public Firebase web configuration is not an Admin credential. Access to stored data is governed by authentication and Firestore rules. Restart local development or rebuild/redeploy the hosted frontend after changing build-time variables.
+
+### Server environment variables (maintainers)
+
+| Variable | Purpose |
+| --- | --- |
+| `GOOGLE_CLOUD_CREDENTIALS_JSON` | Google Cloud service-account JSON for Vision OCR |
+| `FIREBASE_ADMIN_CREDENTIALS_JSON` | Firebase Admin service-account JSON for authentication and backend database access |
+| `VAPID_PUBLIC_KEY` | Public Web Push key |
+| `VAPID_PRIVATE_KEY` | Private Web Push key |
+| `VAPID_SUBJECT` | Web Push contact, such as `mailto:your-email@example.com` |
+
+Store these in the appropriate Netlify Functions environment scope. Never prefix private credentials with `VITE_` or put them in a frontend bundle, shared ZIP or GitHub repository. Use `.env.example` for placeholders only.
+
+For a new push environment, generate a VAPID key pair using:
+
+```bash
+npm run notifications:keys
+```
+
+Keep the existing key pair for an already working deployment; unnecessary key rotation can invalidate browser subscriptions. The app detects incompatible old subscriptions and asks the device to reconnect.
+
+### Deploy the hosted app (maintainers)
+
+After testing and confirming the intended linked site, use the existing project command:
+
+```bash
 npm run cloud:deploy
 ```
 
-This builds and publishes the app and its OCR function to your linked Netlify site. Uploading only `dist` does not include the function.
+The final production deployment on December 7, 2026 was also successfully performed with:
 
-**Google Vision requires sign-in.** The OCR function now verifies a Firebase ID token, so it also needs `FIREBASE_ADMIN_CREDENTIALS_JSON` (see section 5) in Netlify Functions. Guests and signed-out users automatically use the local Tesseract backup. Also set a Google Cloud API quota and a budget alert as a final spending backstop.
-
-In **Scan Food**, leave **Use Google Vision first** checked. Scan results identify the engine used for each photo. If Google Vision is unavailable, the app can try its local Tesseract backup. Check the Netlify function logs, credentials, API enablement, and billing if cloud scans fail. Google Vision usage can incur charges; the browser photo allowance is not a project-wide spending cap.
-
-## 2. Database and accounts
-
-Firebase Authentication handles sign-in. Cloud Firestore stores grocery details and household activity.
-
-### Set up Firebase
-
-1. Open your existing project in [Firebase Console](https://console.firebase.google.com/).
-2. Under **Authentication**, enable **Email/Password** sign-in and add your app's domain to **Authorized domains**. Add `localhost` if needed for local sign-in testing.
-3. Create a **Cloud Firestore** database if you do not already have one.
-4. In Firestore's **Rules** tab, paste the complete contents of the included `firestore.rules` file and publish. These rules cover groceries and household activity; older rules can block household updates.
-5. Under **Project settings → Your apps**, register or select a web app. Copy its public web configuration into these Netlify build environment variables:
-
-```dotenv
-VITE_FIREBASE_API_KEY=your_firebase_web_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_APP_ID=your_firebase_app_id
+```bash
+npx netlify-cli deploy --prod --context production --skip-functions-cache
 ```
 
-For local use, put the same four values in `.env.local` beside `package.json`. Restart the local server after changes. Redeploy the hosted app after changing these build variables.
+The deployment must include the Netlify functions, not merely the generated `dist/` folder. Verify `vision-ocr`, `push-reminders` and `expiration-reminders` in the Functions dashboard, including the scheduled status of the expiration function. Automatic scheduled execution is a hosted-production capability, not a local Vite feature.
 
-### Use your saved inventory
+## 8. Testing and validation
 
-- Open the **Profile** tab → **Sign in / Create account**. Create an account or sign in before adding groceries you want to sync.
-- Wait for **Cloud connected**. If you already saved guest items, select **Import local groceries** to copy missing items into this account.
-- While signed in, saved details sync between devices using that account. Guest mode saves only in that browser. Signing out returns to that browser's guest inventory.
-- If saves or activity fail with a permissions error, confirm that the latest `firestore.rules` were published to the same Firebase project used by the app.
+Run from the project root:
 
-| Stored information | Firestore location |
+```bash
+npm run test:all
+npm run test:reminders
+npm run build
+```
+
+The existing `npm run test:final` command runs the full test suite and production build together.
+
+### Latest recorded validation
+
+| Check | Recorded result |
 | --- | --- |
-| Product, date, quantity, category, location, and used status | `users/{uid}/items/{itemId}` |
-| Who added, edited, used, or removed an item | `users/{uid}/activity/{eventId}` |
+| Full automated test suite (December 7, 2026) | **214 passed, 0 failed** |
+| Dedicated reminder test suite (previous verification) | **29 passed, 0 failed** |
+| Vite production build (December 7, 2026) | Successful |
+| Netlify production deployment (December 7, 2026) | Successful; 29 files and 3 functions |
+| GitHub source synchronization | Local and remote `main` matched at application commit `d6d1739` |
 
-## 3. Scans and photos
+Automated coverage includes cloud OCR requests and fallback behavior, two-photo recognition, date parsing, inventory validation, Firebase data handling, account isolation, household transactions, shopping-related rules, push subscription security, dynamic test notifications and scheduled reminder logic. The final timeout change was followed by a successful full test run and production deployment.
 
-1. Tap **Scan Food**.
-2. Take or choose a clear **front/product label** photo.
-3. Add a second photo showing the **printed date** if needed. Both photos must belong to the same product. Use **Retake** or **Replace** if the text is blurry or has glare.
-4. Tap **Scan 1 photo with Google Vision** or **Scan 2 photos with Google Vision**. In this main scanner, selecting photos does not start scanning until you tap the button.
-5. Check the product name, full date including year, date label, category, storage location, and quantity against the package. Correct anything wrong and check the date confirmation box when shown.
-6. Tap **Confirm & Save to Inventory**. The item appears in **My Pantry**.
+### Recorded live device checks
 
-Use **Advanced: manual barcode, date crop and correction tools** for manual entry, barcode lookup, or a closer date crop. Use **Edit** on an inventory item to change saved details. The app's **How it works** button reopens its short tutorial.
+- An iPhone Home Screen installation successfully opened the deployed app.
+- Google Vision processed front and date photos of Milo's Famous Sweet Tea, with a reported scan time of approximately 4.8 seconds. The suggested product name and November 21, 2026 best-by date matched the supplied package text in that test.
+- A real iPhone test push displayed the updated message using one active grocery from the pantry.
+- Firebase connection and the shopping-list interface were observed in the hosted app.
 
-**Where photos go:** Google Vision receives selected images for OCR. The app does not upload package photos to Firestore or provide shared cloud photo storage. Guest item previews are saved in that browser. New photos added while signed in are kept in the current app session and may disappear after a reload; other devices show product illustrations when no local preview exists.
+The 4.8-second scan is an individual observed result, not a performance guarantee. The successful OCR scan preceded the final timeout adjustment. Automated test success does not establish that every real-world scan, every device, or every scheduled delivery succeeds. Repeat the hosted OCR test after the final deployment, verify a teammate's sign-in and scan, and confirm real scheduled reminder delivery before presenting.
 
-**Practice photos:** `demo_photos` contains `bread_clear_date_original.png` and `knoppers_original_date_side.jpg`. A date-only photo may need a separate front-label photo or a manually entered product name.
+## 9. Repository structure
 
-## 4. Multiple users in one household
+```text
+SmartPantry/
+├── demo_photos/                 # Sample product and date images
+├── docs/                        # Project documentation
+├── netlify/
+│   └── functions/               # OCR and notification endpoints
+├── patches/                     # Project patches
+├── public/                      # PWA assets and service worker resources
+├── resources/                   # Project resources
+├── server/                      # Backend services
+├── shared/                      # Shared logic, including reminder planning
+├── src/                         # React components, services and styles
+├── tests/                       # Automated test suite
+├── .env.example                 # Configuration placeholders
+├── .gitignore                   # Git exclusions
+├── FINAL_DEMO_CHECKLIST.md       # Supplemental demonstration checklist
+├── FINAL_PRESENTATION_READY.md   # Supplemental presentation guide
+├── MOBILE_LAYOUT_NOTIFICATION_SETUP.md
+├── README.md                    # Current application and setup guide
+├── capacitor.config.json        # Capacitor configuration
+├── codemagic.yaml                # iOS build-check configuration
+├── firebase.json                # Firebase configuration
+├── firestore.rules              # Firestore security rules
+├── index.html                   # HTML entry point
+├── netlify.toml                 # Build and deployment configuration
+├── package.json                 # Scripts and dependencies
+├── package-lock.json            # Dependency lockfile
+└── vite.config.mjs              # Vite configuration
+```
 
-This version shares one dedicated SmartPantry account across trusted household members. Each device has its own display name. Separate accounts have separate inventories; household invitations are not included in this version.
+## 10. Security, limitations and troubleshooting
 
-1. Create one dedicated SmartPantry account for the household.
-2. Have everyone open the same app and sign in with that account's email and password on their own phone or browser.
-3. Under **Household pantry → Your name on this device**, enter a different name on each device, such as Devin, Mom, and Dad.
-4. Wait for **Live syncing**. Added groceries and quantity changes then appear on the other connected devices automatically.
-5. Tap **Use 1** when one package/unit is used. Use **Mark all used** when all remaining units are finished. **Edit** changes details; **Delete** removes an item after confirmation.
-6. Check **Recent household activity** for the latest 25 changes and the device names attached to them.
+### Security and responsible use
 
-**Example:** Save milk with quantity 3. Mom taps **Use 1**: everyone sees quantity 2. Dad taps **Use 1**: everyone sees quantity 1. When Devin uses the last unit, the item leaves the active pantry and the activity feed records that it was finished.
+- Keep Google Cloud and Firebase Admin service-account keys, VAPID private keys and real local environment files out of GitHub and distributed source archives. Review tracked files and Git history before sharing; rotate any private credentials that were accidentally exposed.
+- Require Firebase sign-in for cloud OCR; server-side token verification and rate limiting protect the endpoint. Apply cloud quota and billing controls separately.
+- Use owner-restricted Firestore rules. A shared account grants everyone who uses it the same access; it is not a multi-role invitation system.
+- Review OCR results before saving. SmartPantry tracks package dates but cannot determine actual food safety or detect food consumption automatically.
+- The app can use local data and fallback OCR, but cloud OCR, synchronization and server-driven reminders depend on connectivity and configured services.
 
-Everyone must record what they use; the app cannot detect someone eating food automatically. **Use 1** means one saved unit/package, not part of a container. Stay connected to the internet for shared quantity updates. Device names are editable labels, and everyone using the shared account has the same access to its pantry.
+### Known limitations and future work
 
+- OCR accuracy depends on photo clarity, printed date formats and service availability. Intermittent cloud request failures can trigger local fallback.
+- Separate household invitations, member-level permissions and cloud photo sharing are not implemented.
+- Some dark-mode contrast and mobile badge/layout issues were observed during testing; these are candidates for future refinement.
+- Native App Store distribution is not part of the verified hosted release.
+- The production build emitted non-fatal dynamic-import and large-bundle warnings. Future optimization may improve loading performance. Do not run `npm audit fix --force` without reviewing and testing the proposed dependency changes; it can introduce breaking downgrades.
 
-## 5. Expiration notifications on your phone
+### Troubleshooting
 
-The notification example is **“Your Bread expires in 4 days. Use it soon!”** For a Best By label, the message says **“reaches its best-by date”** instead of calling it an expiration date.
+| Symptom | Suggested check |
+| --- | --- |
+| Google Vision is unavailable or the fetch is aborted | Confirm sign-in, internet connectivity, cloud-first selection, monthly allowance, and Netlify OCR function logs. Check credentials, API enablement, quota and billing. |
+| OCR cannot find the product or date | Use two sharp photos of the same package; avoid glare. Review recognized text, use manual crop or edit fields. |
+| Inventory or shopping list does not synchronize | Confirm the devices use the same account, cloud-connected status, the correct Firebase project and current published Firestore rules. |
+| Notification permission is unavailable | On compatible iPhones, open the installed Home Screen app; check browser/OS notification permissions and Focus settings. |
+| Test notification fails | Confirm sign-in, device registration, Firebase Admin and VAPID settings; inspect `push-reminders` logs. |
+| Scheduled notification does not arrive | Check date milestone, active quantity, registered time zone, daily deduplication, scheduled function status and device permissions. |
+| Cloud OCR does not work on localhost | Use the cloud-enabled Netlify development command instead of the frontend-only Vite server. |
 
-Reminders are due **4 days before, 1 day before, and on the saved date**, around **9 AM in each phone's time zone**. Multiple due groceries are grouped into one daily notification per enabled device. The server checks the current shared pantry, excluding items already marked used or deleted. Each household member enables notifications on their own phone.
+## 11. Final presentation guide
 
-### One-time setup for the existing Netlify website
+Recommended demonstration sequence:
 
-1. Extract this updated project, copy your existing `.env.local` into its inner `SmartPantry` folder, and run `npm install` there. Link it to your existing Netlify site using the commands in section 1 if this is a new folder.
-2. Generate one notification key pair on your computer:
+1. Introduce the food-waste and grocery-organization problem and open the Home dashboard.
+2. Scan a grocery with a front-label photo and a printed date photo; show the OCR engine and review the suggested fields.
+3. Save the grocery and show its status in the inventory and category view.
+4. Show a second signed-in device updating the same demo pantry, including a quantity change and the household activity feed.
+5. Demonstrate adding and completing a shared Shopping List entry.
+6. Open Alerts, explain the four-day/one-day/same-day reminder schedule and send a test notification.
+7. Explain the cloud OCR, Firebase, Netlify and Web Push architecture, the automated test results, and the limitations described above.
 
-   ```powershell
-   npm run notifications:keys
-   ```
+Use a dedicated demo account, clear sample packages, a reliable internet connection and a backup screen recording. Confirm the professor can access the private repository before submitting its URL. Keep the deployed version and source code stable after final verification.
 
-   Keep this pair for future deployments. The command prints a **Public Key** and a **Private Key**; each goes into its matching variable below.
-3. In your existing Firebase project **smartpantry-fcaf9**, open **Project settings → Service accounts → Generate new private key**. This is a Firebase server credential for reading the pantry and verifying sign-in. Keep the downloaded JSON private.
-4. In your existing Netlify site's **Environment variables**, add the following four variables for **Functions / Production**. Also make them available to **Dev** if you want to test through `npm run cloud:dev`:
+Supplemental project documents: [Final demo checklist](FINAL_DEMO_CHECKLIST.md), [Presentation guide](FINAL_PRESENTATION_READY.md), and [Mobile and notification setup](MOBILE_LAYOUT_NOTIFICATION_SETUP.md). This README reflects the latest feature and validation information; older supplemental documents may describe earlier UI or notification examples.
 
-   | Variable | Value |
-   | --- | --- |
-   | `FIREBASE_ADMIN_CREDENTIALS_JSON` | The complete contents of the new Firebase service-account JSON, for the same project as your app |
-   | `VAPID_PUBLIC_KEY` | Public Key from step 2 |
-   | `VAPID_PRIVATE_KEY` | Private Key from step 2 |
-   | `VAPID_SUBJECT` | `mailto:your-real-email@example.com`, using your own email |
+### Official technology references
 
-   Keep the service-account JSON and private key out of source files, the ZIP, and `VITE_` variables. Your existing Google Vision credential stays in its separate variable. The existing Firestore rules already deny browser access to the private notification records; the authenticated server function manages them.
-5. Publish the updated website:
+- [Google Cloud Vision documentation](https://cloud.google.com/vision/docs)
+- [Firebase Authentication](https://firebase.google.com/docs/auth)
+- [Cloud Firestore](https://firebase.google.com/docs/firestore)
+- [Netlify Functions](https://docs.netlify.com/functions/overview/)
+- [Web Push API (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/Push_API)
 
-   ```powershell
-   npm run cloud:deploy
-   ```
+---
 
-6. In Netlify's **Functions** page, confirm that **expiration-reminders** has a **Scheduled** badge and **push-reminders** is listed. The scheduled function checks hourly; delivery is normally during the first check after 9 AM in the device's time zone. Automatic scheduling runs only on the published site, not your local dev server or an unpublished preview. Function usage and database reads count toward your existing service quotas.
-
-### Enable and test on an iPhone
-
-1. Open your deployed SmartPantry website in Safari. On iOS 16.4 or later, choose **Share → Add to Home Screen** if it is not already installed.
-2. Open SmartPantry using its Home Screen icon and sign in.
-3. In **Expiration reminders**, tap **Enable reminders**, then allow notifications when the phone asks.
-4. Tap **Send test notification**. It sends an immediate notification with clearly labeled example text. Check Notification Center; allow SmartPantry through Focus / Do Not Disturb if necessary.
-5. Repeat on each household phone that should receive reminders. The app can be closed after enabling notifications; your computer does not need to remain on.
-
-Android and supported desktop browsers use the same **Enable reminders** button. Use the hosted HTTPS website on phones; `localhost` on your phone does not point to your computer.
-
-### Check the real date reminders
-
-Add Bread with quantity 1, label **Expiration**, and a date **four calendar days ahead**. After 9 AM, the next hourly check should send its reminder to each enabled phone. You can also use **Run now** for `expiration-reminders` in Netlify after 9 AM. Before 9 AM, use the separate test button to check delivery.
-
-There is at most one successful date reminder per device per calendar day. A new item added after that day's notification waits for its next reminder milestone. Changing an item's date affects future checks. A notification already delivered cannot be recalled when someone later finishes the item. Device settings and connectivity can delay delivery; phone time zones are refreshed when the app is reopened.
-
-**Turn off** stops reminders on that device. Signing out also disconnects that device from the account's reminders. If notification permission was denied, allow it in the phone/browser settings and reload. If the app says notifications need setup, check the four Netlify variables and redeploy. If a test is rejected, inspect the `push-reminders` function log and confirm the Firebase service-account project matches `.env.local`.
-
-Native Android/iOS builds retain local scheduled notifications with the same 4/1/0-day wording. They schedule the nearest 60 future reminders; reopen the app to refresh them after household changes. The hosted web app uses the server to check current household inventory even while the app is closed.
-
-Setup references: [iPhone web notifications](https://webkit.org/blog/13878/), [Netlify scheduled functions](https://docs.netlify.com/build/functions/scheduled-functions/), [Firebase server setup](https://firebase.google.com/docs/admin/setup).
-
-## 6. Final capstone verification
-
-Before the final presentation, open `FINAL_DEMO_CHECKLIST.md` and run `npm run test:final` (runs every test in `tests/` via `npm run test:all`, then builds).
-
-Dependency note: do not run `npm audit fix --force`; it proposes downgrading `firebase` to 9.x. The remaining advisories are transitive Node-side packages. The final UI explicitly identifies Firebase Firestore live sync, includes the expanded six-step guided tutorial, and shows a device-by-device notification readiness checklist. If notification security keys are rotated, the web app detects the old browser subscription and asks the device to reconnect instead of silently reusing an incompatible subscription.
-
-## Final capstone presentation theme
-
-The presentation build uses the **Warm Pantry** visual system: Cream `#F9F4E8`, Sage Green `#8FAF8B`, Olive `#5E7A4A`, Terracotta `#CC7B5A`, and Sand `#E8D9C3`. The theme is applied across the Home dashboard, pantry list, categories, alerts/notification setup, account and household panels, onboarding, and scan/review experience.
-
-For the final demo sequence and device checks, see `FINAL_PRESENTATION_READY.md` and `FINAL_DEMO_CHECKLIST.md`.
+**SmartPantry — Fall 2026 Capstone Project**  
+Track groceries. Stay organized. Reduce avoidable food waste.
