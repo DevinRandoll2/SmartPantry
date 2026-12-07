@@ -48,6 +48,39 @@ service cloud.firestore {
       allow create: if owner() && validEvent();
       allow update, delete: if false;
     }
+
+match /users/{userId}/shopping/{itemId} {
+  function isOwner() {
+    return request.auth != null &&
+           request.auth.uid == userId;
+  }
+
+  function validShoppingItem() {
+    return request.resource.data.keys().hasAll([
+      'name', 'done', 'createdAt', 'updatedAt'
+    ]) &&
+    request.resource.data.keys().hasOnly([
+      'name', 'done', 'createdAt', 'updatedAt'
+    ]) &&
+    request.resource.data.name is string &&
+    request.resource.data.name.size() > 0 &&
+    request.resource.data.name.size() <= 90 &&
+    request.resource.data.done is bool &&
+    request.resource.data.createdAt is string &&
+    request.resource.data.createdAt.size() <= 40 &&
+    request.resource.data.updatedAt is string &&
+    request.resource.data.updatedAt.size() <= 40 &&
+    itemId.size() <= 128;
+  }
+
+  allow read: if isOwner();
+
+  allow create, update:
+    if isOwner() && validShoppingItem();
+
+  allow delete: if isOwner();
+}
+
     match /{document=**} {
       allow read, write: if false;
     }
