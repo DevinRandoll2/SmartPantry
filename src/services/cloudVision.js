@@ -49,7 +49,7 @@ export async function cloudVisionScan(file, tokenProvider = getIdToken) {
   if (!reserveCloudPhoto()) throw new Error('This device reached its monthly cloud photo allowance. Using Tesseract backup to avoid additional cloud requests.');
   const base64 = await toBase64Jpeg(file);
   const controller = new AbortController();
-  const timeout = setTimeout(()=>controller.abort(), 25000);
+  const timeout = setTimeout(()=>controller.abort(), 45000);
   try {
     const response = await fetch('/.netlify/functions/vision-ocr', {
       method:'POST',
