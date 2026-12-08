@@ -30,7 +30,16 @@ const CATALOG = [
 // Specific package descriptions must outrank generic category words.
 // Require both brand and distinctive product wording; never infer the full
 // name from a brand or the word BREAD alone.
+
 const SPECIFIC_PRODUCTS = [
+  {
+    brand: /\bL['’]?\s*OVEN\b[\s\S]{0,100}\bFRESH\b/i,
+    description: /\bARTISAN(?:AL|A)?\s+STYLE\s+BREAD\b/i,
+    product: "L'Oven Fresh Artisanal Style Bread",
+    category: 'Bakery',
+    location: 'Pantry',
+    priority: 135
+  },
   {
     brand: /\bMILO['’]?S\b/i,
     description: /\b(?:FAMOUS\s+)?SWEET\s+TEA\b/i,
@@ -61,9 +70,82 @@ const SPECIFIC_PRODUCTS = [
 
 function specificProductCandidate(text) {
   const normalized = normalizeTextForMatching(text);
-  return SPECIFIC_PRODUCTS.find(entry =>
+  const existing = SPECIFIC_PRODUCTS.find(entry =>
     entry.brand.test(text) && (entry.description.test(text) || entry.description.test(normalized))
-  ) || null;
+  );
+  if (existing) return existing;
+
+  // Require printed brand AND a compatible product descriptor.
+  // These are OCR patterns, not a list of guaranteed retail SKUs.
+  const groups = [
+    { category:'Bakery', location:'Pantry', brands:[
+      ["L'Oven Fresh", /\bL['’]?\s*OVEN\b[\s\S]{0,100}\bFRESH\b/i],
+      ["Freihofer's", /\bFREIHOFER['’]?S\b/i], ['Heidelberg', /\bHEIDELBERG\b/i],
+      ['Arnold', /\bARNOLD\b/i], ['Pepperidge Farm', /\bPEPPERIDGE\s+FARM\b/i],
+      ["Nature's Own", /\bNATURE['’]?S\s+OWN\b/i], ['Sara Lee', /\bSARA\s+LEE\b/i],
+      ["Dave's Killer Bread", /\bDAVE['’]?S\s+KILLER\s+BREAD\b/i],
+      ["Martin's", /\bMARTIN['’]?S\b/i], ['Wonder', /\bWONDER\b/i],
+      ['Country Kitchen', /\bCOUNTRY\s+KITCHEN\b/i], ['Hannaford', /\bHANNAFORD\b/i],
+      ['Market 32', /\bMARKET\s*32\b/i], ['Bowl & Basket', /\bBOWL\s*(?:&|AND)\s*BASKET\b/i],
+      ['Great Value', /\bGREAT\s+VALUE\b/i], ['The Rustik Oven', /\b(?:THE\s+)?RUSTIK\s+OVEN\b/i],
+      ['Canyon Bakehouse', /\bCANYON\s+BAKEHOUSE\b/i], ['Oroweat', /\bOROWEAT\b/i]
+    ], types:[
+      ['Artisanal Style Bread', /\bARTISAN(?:AL|A)?\s+STYLE\s+BREAD\b/i],
+      [null, /\b(?:100\s*%\s+WHOLE\s+WHEAT|WHOLE\s+GRAIN\s+WHITE|ITALIAN\s+SOURDOUGH|PREMIUM\s+ITALIAN|ROUND\s+TOP\s+WHITE|HONEY\s+WHEAT|CRACKED\s+WHEAT|WHOLE\s+WHEAT|WHOLE\s+GRAIN|MULTI[ -]?GRAIN|SOUR\s*DOUGH|SEEDED\s+RYE|SEEDLESS\s+RYE|RYE|POTATO|BRIOCHE(?:\s+STYLE)?|CINNAMON\s+RAISIN|ITALIAN|WHITE|WHEAT|SANDWICH|GLUTEN[ -]FREE|BUTTER)\s+BREAD\b/i],
+      [null, /\b(?:HAMBURGER\s+BUNS|HOT\s+DOG\s+BUNS|ENGLISH\s+MUFFINS|BAGELS)\b/i]
+    ]},
+    { category:'Dairy', location:'Fridge', brands:[
+      ['Friendly Farms', /\bFRIENDLY\s+FARMS\b/i], ['Hood', /\bHOOD\b/i],
+      ['Lactaid', /\bLACTAID\b/i], ['Fairlife', /\bFAIRLIFE\b/i]
+    ], types:[[null, /\b(?:VITAMIN\s+D\s+WHOLE|ULTRA[ -]FILTERED\s+(?:WHOLE|2\s*%|FAT[ -]FREE)|LACTOSE[ -]FREE\s+(?:WHOLE|2\s*%|1\s*%|FAT[ -]FREE)|WHOLE|2\s*%|1\s*%|REDUCED[ -]FAT|LOW[ -]FAT|FAT[ -]FREE|SKIM|CHOCOLATE|STRAWBERRY|LACTOSE[ -]FREE|ULTRA[ -]FILTERED)\s+MILK\b/i]]},
+    { category:'Beverage', location:'Fridge', brands:[
+      ["Milo's", /\bMILO['’]?S\b/i], ['Tropicana', /\bTROPICANA\b/i]
+    ], types:[[null, /\b(?:FAMOUS\s+SWEET\s+TEA|SWEET\s+TEA|UNSWEETENED\s+TEA|ICED\s+TEA|ORANGE\s+JUICE|APPLE\s+JUICE|GRAPE\s+JUICE|LEMONADE|FRUIT\s+PUNCH)\b/i]]},
+    { category:'Beverage', location:'Pantry', brands:[
+      ['Pepsi', /\bPEPSI\b/i], ['Coca-Cola', /\bCOCA[ -]?COLA\b/i]
+    ], types:[[null, /\b(?:ZERO\s+SUGAR|DIET|CHERRY|VANILLA|ORIGINAL\s+TASTE|COLA|SODA)\b/i]]},
+    { category:'Snacks', location:'Pantry', brands:[
+      ["Lay's", /\bLAY['’]?S\b/i], ['Doritos', /\bDORITOS\b/i],
+      ['Pringles', /\bPRINGLES\b/i], ['Takis', /\bTAKIS\b/i]
+    ], types:[[null, /\b(?:(?:CLASSIC|ORIGINAL|NACHO\s+CHEESE|COOL\s+RANCH|FUEGO|BARBECUE|BBQ|SOUR\s+CREAM\s+(?:AND|&)\s+ONION|SEA\s+SALT)\s+)?(?:POTATO|TORTILLA|CORN|ROLLED\s+TORTILLA)\s+CHIPS\b/i], [null,/\bPOTATO\s+CRISPS\b/i]]},
+    { category:'Spreads', location:'Pantry', brands:[
+      ['Jif', /\bJIF\b/i], ['Skippy', /\bSKIPPY\b/i],
+      ['Peter Pan', /\bPETER\s+PAN\b/i], ['ALGOOD', /\bALGOOD\b/i]
+    ], types:[[null, /\b(?:(?:CREAMY|CRUNCHY|EXTRA\s+CRUNCHY|CHUNKY|SMOOTH|NATURAL)\s+)?PEANUT\s+BUTTER(?:\s+(?:CREAMY|CRUNCHY|EXTRA\s+CRUNCHY|CHUNKY|SMOOTH|NATURAL)\b)?/i]]},
+    { category:'Dairy', location:'Fridge', brands:[
+      ['Chobani', /\bCHOBANI\b/i], ['Dannon', /\bDANNON\b/i],
+      ['FAGE', /\bFAGE\b/i], ['Yoplait', /\bYOPLAIT\b/i]
+    ], types:[[null, /\b(?:(?:VANILLA|STRAWBERRY|BLUEBERRY|PLAIN|NONFAT|LOW[ -]FAT)\s+)?(?:GREEK\s+)?YOG(?:H)?URT\b/i]]},
+    { category:'Other', location:'Pantry', brands:[
+      ['Cheerios', /\bCHEERIOS\b/i], ["Kellogg's", /\bKELLOGG['’]?S\b/i], ['Post', /\bPOST\b/i]
+    ], types:[[null, /\b(?:HONEY\s+NUT\s+CHEERIOS|FROSTED\s+CHEERIOS|MULTI[ -]GRAIN\s+CHEERIOS|CORN\s+FLAKES|FROSTED\s+FLAKES|RAISIN\s+BRAN|RICE\s+KRISPIES|FROOT\s+LOOPS|APPLE\s+JACKS|HONEY\s+BUNCHES\s+OF\s+OATS|FRUITY\s+PEBBLES|COCOA\s+PEBBLES|(?:WHOLE\s+GRAIN\s+OAT|BREAKFAST|OAT)\s+CEREAL|CEREAL)\b/i]]},
+    { category:'Dairy', location:'Fridge', brands:[
+      ['Kraft', /\bKRAFT\b/i], ['Sargento', /\bSARGENTO\b/i], ['Cabot', /\bCABOT\b/i]
+    ], types:[[null, /\b(?:(?:EXTRA\s+SHARP|SHARP|MILD|MEDIUM|WHITE|SHREDDED|SLICED)\s+){0,3}(?:CHEDDAR|MOZZARELLA|PARMESAN|COLBY\s+JACK|MONTEREY\s+JACK|SWISS|PROVOLONE|AMERICAN|PEPPER\s+JACK|CREAM)\s+CHEESE\b/i], [null,/\b(?:CHEDDAR|MOZZARELLA|PARMESAN)\b/i]]}
+  ];
+  const front = String(text || '').split(/\r?\n/).slice(0,20).join('\n')
+    .split(/\b(?:INGREDIENTS?|NUTRITION\s+FACTS|CONTAINS|MAY\s+CONTAIN|PER\s+\d+\s+SLICE|MANUFACTURED\s+BY|DISTRIBUTED\s+BY|NET\s*WT)\b/i)[0];
+  const hits = [];
+  for (const group of groups) {
+    const brands = group.brands.filter(([, pattern]) => pattern.test(front));
+    if (brands.length !== 1) continue;
+    const brand = brands[0][0];
+    // Do not count a descriptor that appears only inside a brand name.
+    const brandMatch = front.match(brands[0][1]);
+    const type = group.types.flatMap(([name, pattern]) =>
+      Array.from(front.matchAll(new RegExp(pattern.source, pattern.flags + "g")), match => [name, match])
+    ).find(([, match]) => !(match.index >= brandMatch.index && match.index + match[0].length <= brandMatch.index + brandMatch[0].length));
+    if (!type) continue;
+    let description = type[0] || type[1][0].replace(/\s+/g,' ').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+    if (group.category === 'Spreads') {
+      const tail = description.match(/^Peanut Butter\s+(Creamy|Crunchy|Extra Crunchy|Chunky|Smooth|Natural)$/i);
+      if (tail) description = `${tail[1]} Peanut Butter`;
+    }
+    // Avoid duplicated brand words such as Cheerios Honey Nut Cheerios.
+    const product = brand === 'Cheerios' && /\bCheerios\b/i.test(description) ? description : `${brand} ${description}`;
+    hits.push({product,category:group.category,location:group.location,priority:125});
+  }
+  return hits.length === 1 ? hits[0] : null;
 }
 
 // M12: Read the *actual product words* from the OCR instead of relying on a
@@ -525,7 +607,7 @@ function candidates(text) {
       // component is greater than 12, the order is unambiguous. In particular,
       // "Best Before\n13/01/2023" is 13 January, not an uncertain date.
       // Mark for format review only when *both* components could be months.
-      const ambiguous = a <= 12 && b <= 12;
+      const ambiguous = a <= 12 && b <= 12 && a !== b;
       if (a <= 12) add(y, a, b, m[0], line, 'numeric', ambiguous);
       else if (b <= 12) add(y, b, a, m[0], line, 'numeric', false);
     }
