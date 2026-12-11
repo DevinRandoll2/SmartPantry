@@ -1,11 +1,3 @@
-/**
- * SmartPantry Google Cloud Vision OCR proxy.
- * Credentials never leave the server. Do not place service account JSON in Vite env variables.
- * Callers must send a valid Firebase ID token (Authorization: Bearer ...), verified with the same
- * FIREBASE_ADMIN_CREDENTIALS_JSON used by push reminders. Guests use local Tesseract instead.
- * Still set a Google Cloud quota and budget alert as the final spending backstop.
- */
-
 const MAX_BODY_CHARS = 4_600_000;
 const MAX_IMAGE_BYTES = 3_200_000;
 const ALLOWED_CONTENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -141,7 +133,6 @@ exports.handler = async function handler(event, services) {
       detected: Boolean(text.trim())
     });
   } catch (error) {
-    // Do not expose Google errors or credentials to the browser.
     console.error('Cloud Vision request failed:', String(error?.message || error).slice(0,300));
     return response(502, {error:'Google Vision request failed. Check billing, credentials, API enablement and function logs.'});
   }
